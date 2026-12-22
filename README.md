@@ -9,3 +9,5 @@ pipeline; nothing is edited by hand.
 
 A story gets here only after it passed every check and the editor approved it. A published story is
 never rewritten silently: a correction is added with its date, and a withdrawn story stays marked as withdrawn.
+
+The app downloads `feed.json` from https://murat6312.github.io/gunun-yz-haberi-icerik/feed.json
