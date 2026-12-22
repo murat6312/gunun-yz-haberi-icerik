@@ -1,4 +1,4 @@
-# Günün YZ Haberi — content
+# Günün Yapay Zeka Haberi — content
 
 The published record of the daily story. Everything here is written by the publish step of the
 pipeline; nothing is edited by hand.
