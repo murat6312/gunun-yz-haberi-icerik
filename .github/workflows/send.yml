@@ -1,0 +1,74 @@
+name: Notifications
+
+# Sends the day's published story to each notification slot whose time has come (09:00, 13:00, 20:00
+# Istanbul time) and, shortly after the 12:00 approval deadline, closes a day without a story as missed.
+# What was sent is recorded in state.json, so a late or repeated run never sends a slot twice; the later
+# runs of each slot only catch up if an earlier one was dropped. This is the only place that sends.
+#
+# It also runs as soon as a story is published, and then waits until phones can download it.
+#
+# The timer of GitHub is not punctual: a run can start late or be dropped, most of all at the
+# start of an hour. So every slot gets three attempts in its first half hour, none of them on
+# the hour, and one more run before its end. Times are in UTC.
+on:
+  push:
+    branches: [main]
+    paths: ['days/**']
+  schedule:
+    - cron: '3,18,33 6,10,17 * * *'
+    - cron: '5 8 * * *'
+    - cron: '13,28 9 * * *'
+    - cron: '33 11 * * *'
+    - cron: '8,38 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: send
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Stop while nothing was ever published
+        id: gate
+        run: |
+          if compgen -G 'days/*.json' > /dev/null; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No day has been published yet; there is nothing to send."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sender/package-lock.json
+
+      - name: Install
+        if: steps.gate.outputs.ready == 'true'
+        working-directory: sender
+        run: npm ci --ignore-scripts
+
+      - name: Send what is due
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash sender/run.sh
+
+      # A watch service outside GitHub notices when these pings stop.
+      - name: Report that this run got through
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
+        run: if [ -n "$HEARTBEAT_URL" ]; then curl -fsS -m 10 --retry 3 -o /dev/null "$HEARTBEAT_URL"; fi
